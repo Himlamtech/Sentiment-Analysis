@@ -1,0 +1,328 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usepackage{ragged2e}
+\usetikzlibrary{positioning}
+
+\usetheme{Madrid}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+
+\definecolor{PrimaryBlue}{RGB}{19,67,129}
+\definecolor{AccentOrange}{RGB}{220,110,40}
+\definecolor{SoftGray}{RGB}{245,247,250}
+\definecolor{DarkText}{RGB}{32,37,44}
+
+\setbeamercolor{title}{fg=PrimaryBlue}
+\setbeamercolor{frametitle}{fg=white,bg=PrimaryBlue}
+\setbeamercolor{structure}{fg=PrimaryBlue}
+\setbeamercolor{normal text}{fg=DarkText,bg=white}
+\setbeamercolor{block title}{fg=white,bg=PrimaryBlue}
+\setbeamercolor{block body}{fg=DarkText,bg=SoftGray}
+\setbeamercolor{itemize item}{fg=AccentOrange}
+\setbeamercolor{itemize subitem}{fg=AccentOrange}
+\setbeamercolor{enumerate item}{fg=AccentOrange}
+
+\setbeamertemplate{title page}{
+    \begin{center}
+        \vspace{0.8cm}
+        {\usebeamerfont{title}\color{PrimaryBlue}\inserttitle\par}
+        \vspace{0.4cm}
+        {\large\insertsubtitle\par}
+        \vspace{0.8cm}
+        {\normalsize\insertauthor\par}
+        \vspace{0.2cm}
+        {\small\insertinstitute\par}
+        \vspace{0.2cm}
+        {\small\insertdate\par}
+        \vspace{0.8cm}
+        \begin{tikzpicture}
+            \fill[PrimaryBlue] (0,0) rectangle (8,0.18);
+            \fill[AccentOrange] (0,-0.26) rectangle (5.3,-0.08);
+        \end{tikzpicture}
+    \end{center}
+}
+
+\title{A Compute-Light, Paper-Inspired Study of Aspect-Based Sentiment Analysis}
+\subtitle{Course Project Presentation}
+\author{Sentiment Analysis Project}
+\institute{M-ABSA 2025 Benchmark + Paper-Inspired Modeling}
+\date{March 23, 2026}
+
+\begin{document}
+
+\begin{frame}
+    \titlepage
+\end{frame}
+
+\begin{frame}{Motivation and Project Goal}
+    \begin{itemize}
+        \item Sentence-level sentiment is too coarse for real reviews.
+        \item A single sentence can contain multiple aspect sentiments.
+        \item ABSA predicts sentiment for a specific aspect term or category.
+        \item Recent 2025--2026 work emphasizes reasoning, transfer, and better datasets.
+    \end{itemize}
+
+    \begin{block}{Project Goal}
+        Translate ideas from recent ABSA papers into a lightweight, reproducible benchmark that still produces meaningful findings.
+    \end{block}
+
+    \begin{block}{Example}
+        ``The location was excellent, but the service was slow.'' \\
+        \textbf{location} $\rightarrow$ positive, \textbf{service} $\rightarrow$ negative
+    \end{block}
+\end{frame}
+
+\begin{frame}{Recent Papers Behind the Design}
+    \begin{table}
+        \small
+        \begin{tabular}{>{\RaggedRight\arraybackslash}p{2.7cm}p{7.7cm}}
+            \toprule
+            Paper & Main idea used in this project \\
+            \midrule
+            M-ABSA (EMNLP 2025) & Official multilingual, multi-domain ABSA benchmark used as the dataset backbone \\
+            Syn-Chain (COLING 2025) & ABSA benefits from structured reasoning rather than flat sentiment classification \\
+            LACA (ACL 2025) & Target-domain pseudo-labeling can improve transfer if the pseudo data is high quality \\
+            Arctic-ABSA (arXiv 2026) & Motivation for richer ABSA evaluation, reasoning injection, and scaling \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+\end{frame}
+
+\begin{frame}{Research Questions}
+    \begin{enumerate}
+        \item How strong are classical baselines on a modern ABSA benchmark?
+        \item Does explicit aspect-aware structure improve over flat TF-IDF models?
+        \item How much performance drops under cross-domain transfer?
+        \item Can simple pseudo-labeling recover transfer loss?
+    \end{enumerate}
+
+    \vspace{0.35cm}
+    \begin{block}{What Makes the Project Strong}
+        The report studies \textbf{baseline quality}, \textbf{modeling quality}, and \textbf{transfer quality} separately.
+    \end{block}
+\end{frame}
+
+\begin{frame}{Dataset Setup and Statistics}
+    \begin{itemize}
+        \item Dataset: \textbf{M-ABSA} English subset
+        \item Source domain: \texttt{restaurant}
+        \item Target domains: \texttt{hotel}, \texttt{food}
+        \item Task:
+    \end{itemize}
+
+    \[
+    (\text{sentence}, \text{aspect term}, \text{aspect category}) \rightarrow \text{sentiment}
+    \]
+
+    \begin{table}
+        \small
+        \begin{tabular}{lrrrr}
+            \toprule
+            Domain & Train & Dev & Test & Total \\
+            \midrule
+            Restaurant & 1989 & 507 & 799 & 3295 \\
+            Hotel & 1631 & 354 & 975 & 2960 \\
+            Food & 1075 & 338 & 742 & 2155 \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+
+    \begin{block}{Implication}
+        \texttt{food} is the hardest target because implicit aspects are very common: 61.30\%.
+    \end{block}
+\end{frame}
+
+\begin{frame}{Modeling Pipeline}
+    \begin{center}
+        \begin{tikzpicture}[node distance=0.95cm]
+            \node[draw, rounded corners, fill=SoftGray, minimum width=2.8cm, minimum height=0.9cm] (data) {M-ABSA Triplets};
+            \node[draw, rounded corners, fill=SoftGray, below=of data, minimum width=4.1cm, minimum height=0.9cm] (parse) {Parse + Flatten to Aspect Instances};
+            \node[draw, rounded corners, fill=SoftGray, below=of parse, minimum width=4.6cm, minimum height=0.9cm] (feat) {Global Prompt + Local Window + Category/Aspect Features};
+            \node[draw, rounded corners, fill=SoftGray, below left=1.0cm and -0.1cm of feat, minimum width=2.9cm, minimum height=0.9cm] (base1) {TF-IDF + LogReg};
+            \node[draw, rounded corners, fill=SoftGray, below=1.0cm of feat, minimum width=2.9cm, minimum height=0.9cm] (base2) {Char TF-IDF + SVM};
+            \node[draw, rounded corners, fill=SoftGray, below right=1.0cm and -0.1cm of feat, minimum width=3.3cm, minimum height=0.9cm] (base3) {Structured Hybrid};
+            \node[draw, rounded corners, fill=AccentOrange!20, below=1.2cm of base2, minimum width=4.4cm, minimum height=0.9cm] (adapt) {Self-Training on Target-Domain Pseudo Labels};
+
+            \draw[->, thick, color=PrimaryBlue] (data) -- (parse);
+            \draw[->, thick, color=PrimaryBlue] (parse) -- (feat);
+            \draw[->, thick, color=PrimaryBlue] (feat) -- (base1);
+            \draw[->, thick, color=PrimaryBlue] (feat) -- (base2);
+            \draw[->, thick, color=PrimaryBlue] (feat) -- (base3);
+            \draw[->, thick, color=PrimaryBlue] (base3) -- (adapt);
+        \end{tikzpicture}
+    \end{center}
+\end{frame}
+
+\begin{frame}{Models Compared and Evaluation}
+    \begin{table}
+        \small
+        \begin{tabular}{>{\RaggedRight\arraybackslash}p{3cm}p{3.2cm}p{4cm}}
+            \toprule
+            Model & Main strength & Main weakness \\
+            \midrule
+            TF-IDF + Logistic Regression & Strong linear baseline, interpretable, stable & Weak on lexical variation and hard transfer \\
+            TF-IDF + Char SVM & Robust under transfer, good lexical matching & Still flat, weak neutral handling \\
+            Structured Hybrid & Aspect-aware, paper-inspired, best overall compromise & More dependent on reliable local aspect context \\
+            Structured Hybrid + Self-Training & Adds target signal without manual labels & Can amplify noisy and imbalanced pseudo-labels \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+
+    \vspace{0.15cm}
+    \begin{itemize}
+        \item Train on \texttt{restaurant} train + dev: 2496 aspect instances
+        \item Evaluate on \texttt{restaurant}, \texttt{hotel}, \texttt{food} test sets
+        \item Main metric: \textbf{macro-F1}; supporting metrics: accuracy, weighted-F1
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Main Results}
+    \begin{table}
+        \small
+        \begin{tabular}{>{\RaggedRight\arraybackslash}p{3.3cm}lrr}
+            \toprule
+            Model & Domain & Accuracy & Macro-F1 \\
+            \midrule
+            Structured Hybrid & restaurant & 81.60 & \textbf{64.43} \\
+            TF-IDF + Char SVM & restaurant & \textbf{82.35} & 62.66 \\
+            \midrule
+            Structured Hybrid & hotel & 77.23 & \textbf{46.42} \\
+            TF-IDF + Char SVM & hotel & \textbf{80.82} & 45.37 \\
+            \midrule
+            TF-IDF + Char SVM & food & \textbf{63.75} & \textbf{42.86} \\
+            Structured Hybrid & food & 57.95 & 39.83 \\
+            \midrule
+            Hybrid + Self-Training & hotel & 76.62 & 44.18 \\
+            Hybrid + Self-Training & food & 51.75 & 35.78 \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+\end{frame}
+
+\begin{frame}{In-Domain and Hotel Transfer Analysis}
+    \begin{itemize}
+        \item \textbf{Restaurant}: structured hybrid is best on macro-F1 (64.43).
+        \item It beats the strongest baseline by 1.77 macro-F1 points.
+        \item \textbf{Hotel}: structured hybrid is still best on macro-F1 (46.42).
+        \item Char-SVM has higher accuracy on hotel, but weaker minority-class balance.
+    \end{itemize}
+
+    \begin{block}{Takeaway}
+        When source and target domains still overlap semantically, explicit aspect-aware structure helps.
+    \end{block}
+\end{frame}
+
+\begin{frame}{Why Food Changes the Ranking}
+    \begin{itemize}
+        \item On \texttt{food}, the best model becomes \textbf{TF-IDF + Char SVM}.
+        \item Best macro-F1 on food = 42.86, higher than structured hybrid by 3.03 points.
+        \item The likely reason: \texttt{food} has many implicit aspects, so local aspect windows become less reliable.
+        \item Character n-grams remain robust even when aspect spans are noisy or implicit.
+    \end{itemize}
+
+    \begin{block}{Interpretation}
+        The best model depends on the kind of domain shift, not only on in-domain performance.
+    \end{block}
+\end{frame}
+
+\begin{frame}{Why Self-Training Failed}
+    \begin{itemize}
+        \item Pseudo-label selection was heavily imbalanced.
+        \item Hotel pseudo-labels: 349 positive, 42 negative, 9 neutral
+        \item Food pseudo-labels: 91 positive, 77 negative, 0 neutral
+    \end{itemize}
+
+    \begin{block}{Failure Modes}
+        \begin{itemize}
+            \item Class imbalance amplification
+            \item Teacher-error reinforcement
+            \item No mechanism to regenerate cleaner target-side training text
+        \end{itemize}
+    \end{block}
+
+    \begin{itemize}
+        \item This explains why LACA uses stronger LLM-based target data generation instead of naive self-training.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Per-Class Analysis}
+    \begin{itemize}
+        \item Positive is easiest for all models because it is the majority class.
+        \item Neutral is the hardest class across nearly all settings.
+        \item Example: on \texttt{hotel}, char-SVM gets high accuracy but \textbf{neutral F1 = 0.00}.
+        \item Negative recall can be high, but precision often drops because the model over-predicts negativity.
+    \end{itemize}
+
+    \begin{block}{Why Macro-F1 Matters}
+        Accuracy can hide failure on minority sentiments. Macro-F1 exposes that weakness.
+    \end{block}
+\end{frame}
+
+\begin{frame}{Error Analysis}
+    \begin{itemize}
+        \item \textbf{Implicit aspects}: no reliable local span to anchor sentiment.
+        \item \textbf{Category ambiguity}: closely related categories can confuse the classifier.
+        \item \textbf{Minority-label sparsity}: neutral and conflict are too rare.
+        \item \textbf{Lexical shift}: source-domain sentiment expressions do not always transfer cleanly.
+    \end{itemize}
+
+    \begin{block}{Most Important Error Pattern}
+        The harder the domain shift and the more implicit the aspect, the less helpful local aspect-aware features become.
+    \end{block}
+\end{frame}
+
+\begin{frame}{Main Contributions}
+    \begin{itemize}
+        \item Built a fully reproducible ABSA benchmark from recent literature.
+        \item Used a modern official dataset instead of an outdated toy dataset.
+        \item Compared multiple models rather than presenting only one result.
+        \item Reported a meaningful negative result: naive pseudo-labeling does not automatically help.
+        \item Connected empirical findings back to Syn-Chain, LACA, and Arctic-ABSA.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Limitations and Future Work}
+    \begin{columns}[T]
+        \column{0.48\textwidth}
+        \begin{block}{Limitations}
+            \begin{itemize}
+                \item Aspect classification, not full triplet extraction
+                \item English-only subset
+                \item No neural fine-tuning baseline
+                \item One fixed source domain
+            \end{itemize}
+        \end{block}
+
+        \column{0.48\textwidth}
+        \begin{block}{Future Work}
+            \begin{itemize}
+                \item LACA-style LLM augmentation
+                \item Small encoder baseline
+                \item Richer sentiment taxonomy
+                \item Multilingual transfer study
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Conclusion}
+    \begin{itemize}
+        \item Structured aspect-aware modeling is beneficial, but only when domain shift is not too severe.
+        \item Structured Hybrid is the best overall model.
+        \item Char-SVM is the strongest transfer baseline on the hardest target domain.
+        \item Naive self-training fails, showing that adaptation quality depends on data quality.
+    \end{itemize}
+
+    \vspace{0.3cm}
+    \begin{block}{Final Message}
+        A strong sentiment-analysis project is not only about getting a score. It is about designing the right comparison, explaining the result, and showing honest experimental judgment.
+    \end{block}
+\end{frame}
+
+\end{document}
